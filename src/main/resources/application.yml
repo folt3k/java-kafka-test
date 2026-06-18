@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: todo-kafka
+
+  # --- Baza danych PostgreSQL (kontener z docker-compose) ---
+  datasource:
+    url: jdbc:postgresql://localhost:5432/todo
+    username: todo
+    password: todo
+    driver-class-name: org.postgresql.Driver
+
+  # --- Hibernate / JPA ---
+  jpa:
+    hibernate:
+      ddl-auto: update          # automatyczne tworzenie/aktualizacja schematu (tylko do nauki!)
+    show-sql: true              # logowanie zapytań SQL
+    properties:
+      hibernate:
+        format_sql: true
+
+  # --- Apache Kafka ---
+  kafka:
+    bootstrap-servers: localhost:9094
+
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+
+    consumer:
+      group-id: todo-service
+      auto-offset-reset: earliest          # czytaj od początku, jeśli brak zapisanego offsetu
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        # Deserializer JSON musi wiedzieć, że może budować nasze klasy eventów:
+        spring.json.trusted.packages: "com.example.todo.event"
+        # Producent nie wysyła nagłówka z typem -> wskazujemy domyślny typ wprost:
+        spring.json.value.default.type: com.example.todo.event.TaskEvent
+
+logging:
+  level:
+    com.example.todo: INFO

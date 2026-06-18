@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: todo-postgres
+    environment:
+      POSTGRES_DB: todo
+      POSTGRES_USER: todo
+      POSTGRES_PASSWORD: todo
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U todo -d todo"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  kafka:
+    image: apache/kafka:3.8.0
+    container_name: todo-kafka
+    ports:
+      # Host 9094 -> kontener 9092. Port 9092 na hoście bywa zajęty przez inne Kafki;
+      # 9094 jest tym, pod którym aplikacja z hosta łączy się z brokerem.
+      - "9094:9092"
+    environment:
+      # --- Tryb KRaft (bez Zookeepera) - jeden węzeł pełni rolę broker + controller ---
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+
+      # --- Listenery (standardowy wzorzec dwóch listenerów) ---
+      # HOST     (9092 w kontenerze) -> dla aplikacji z HOSTA; mapowany na 9094.
+      # INTERNAL (29092)             -> dla klientów WEWNĄTRZ kontenera (np. konsola kafka-*).
+      # CONTROLLER (9093)            -> wewnętrzna komunikacja KRaft.
+      KAFKA_LISTENERS: HOST://0.0.0.0:9092,INTERNAL://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093
+      # WAŻNE: każdy listener reklamuje adres, pod którym DANY klient zobaczy brokera:
+      #  - z hosta: localhost:9094 (host 9094 -> kontener 9092),
+      #  - z wnętrza kontenera: localhost:29092.
+      KAFKA_ADVERTISED_LISTENERS: HOST://localhost:9094,INTERNAL://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,HOST:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+
+      # --- Ustawienia dla pojedynczego węzła (replikacja = 1) ---
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+volumes:
+  postgres-data:
